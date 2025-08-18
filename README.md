@@ -43,14 +43,10 @@ PORTAL_PASSWORD=your_password
 
 ```bash
 # Build the image
-docker build -t zsd-downloader .
+docker compose build
 
 # Download data (creates ./downloads directory)
-docker run --rm \
-  -v $(pwd)/downloads:/app/downloads \
-  -v ./.env:/app/.env:ro \
-  zsd-downloader \
-  uv run download_data.py <YYYY> <MM>
+YEAR=2025 MONTH=05 docker compose up
 ```
 
 ### 3. Check Results
@@ -58,12 +54,6 @@ docker run --rm \
 ```bash
 ls -la downloads/
 # Should show: export-2025-01-<EIC>*.xls files
-```
-
-## Usage Examples
-
-```bash
-docker run --rm -v $(pwd)/downloads:/app/downloads -v ./.env:/app/.env:ro zsd-downloader uv run download_data.py 2025 02
 ```
 
 ## Local Development (Alternative)
@@ -94,15 +84,14 @@ Each file contains electricity interval data for the specific EIC and time perio
 
 ### Known Issues
 
-**"Warning: Still on login page after 15 seconds"**
+- **"Warning: Still on login page after 15 seconds"**
 
-- The portal uses anti-bot detection and sometimes it prevents login
-- **Solution**: Simply run the command again - usually succeeds on 2nd attempt
-
+  - The portal uses anti-bot detection and sometimes it prevents login
+  - **Solution**: Simply run the command again - usually succeeds on 2nd attempt
 
 ### Success Indicators
 
-```
+```text
 ✅ Login successful, redirected to: https://www.diportal.sk/portal/#/verejne/vitajte
 ✅ Found rows with EIC data
 ✅ Navigated to correct month
