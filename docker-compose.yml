@@ -1,0 +1,15 @@
+# Simple docker-compose.yml for building the image only
+# Use docker run commands for execution
+
+version: '3.8'
+
+services:
+  zsd-downloader:
+    build: .
+    image: zsd-downloader
+    container_name: zsd-downloader
+    # This service is only for building - use docker run for execution
+    command: ["echo", "Use docker run command instead"]
+    
+# To build: docker compose build
+# To run: docker run --rm -v $(pwd)/downloads:/app/downloads -v ./.env:/app/.env:ro zsd-downloader uv run download_data.py YYYY MM
