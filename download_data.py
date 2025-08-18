@@ -297,7 +297,7 @@ class ZSDDataDownloader:
                             for elem in error_elements:
                                 if elem.text.strip():
                                     print(f"Possible error message: {elem.text}")
-                    except:
+                    except Exception:
                         pass
 
         except TimeoutException as e:
@@ -553,7 +553,7 @@ class ZSDDataDownloader:
                     )
                     updated_display = updated_element.text.strip()
                     print(f"  Calendar now shows: {updated_display}")
-                except:
+                except Exception:
                     pass
 
             print("Successfully navigated to target month")
@@ -632,7 +632,7 @@ class ZSDDataDownloader:
                             # Rename the downloaded file
                             self.rename_downloaded_file(filename)
                             return
-            except:
+            except Exception:
                 pass
 
             # Check if a new window/tab opened
@@ -665,7 +665,7 @@ class ZSDDataDownloader:
                         download_link = self.driver.find_element(By.XPATH, selector)
                         print(f"Found download link with selector: {selector}")
                         break
-                    except:
+                    except Exception:
                         continue
 
                 if download_link:
@@ -899,7 +899,7 @@ class ZSDDataDownloader:
                             close_button.click()
                             time.sleep(1)
                             break
-                    except:
+                    except Exception:
                         continue
 
                 # Also try pressing Escape key to close modals
