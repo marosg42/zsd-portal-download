@@ -1,4 +1,4 @@
-# ZSE Data Downloader
+# ZSD Data Downloader
 
 Automated Docker-based solution for downloading electricity interval data from the Slovak electricity distributor portal (diportal.sk).
 

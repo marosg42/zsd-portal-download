@@ -35,7 +35,7 @@ SLOVAK_MONTHS = {
 }
 
 
-class ZSEDataDownloader:
+class ZSDDataDownloader:
     def __init__(self):
         self.driver = None
         self.wait = None
@@ -967,7 +967,7 @@ def main():
         )
         sys.exit(1)
 
-    downloader = ZSEDataDownloader()
+    downloader = ZSDDataDownloader()
 
     try:
         # Setup browser
