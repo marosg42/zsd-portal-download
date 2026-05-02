@@ -9,10 +9,13 @@ import os
 import time
 from selenium import webdriver
 from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.chrome.options import Options as ChromeOptions
+from selenium.webdriver.chrome.service import Service
 from selenium.common.exceptions import TimeoutException, NoSuchElementException
+from webdriver_manager.chrome import ChromeDriverManager
 from dotenv import load_dotenv
 
 # Load environment variables
@@ -46,76 +49,24 @@ class ZSDDataDownloader:
 
     def setup_driver(self):
         """Setup Chrome WebDriver"""
-        # Check if running in container/headless environment
-        is_container = os.getenv("DISPLAY") == ":99" or os.getenv("CONTAINER") == "true"
+        download_dir = os.path.abspath("downloads")
+        os.makedirs(download_dir, exist_ok=True)
+        print(f"Chrome download directory: {download_dir}")
 
-        # Set download directory: use /app/downloads in container, current dir locally
-        if is_container:
-            download_dir = "/app/downloads"
-        else:
-            download_dir = os.path.abspath(os.getcwd())
-
-        print(f"Chrome download directory set to: {download_dir}")
-
-        chrome_options = ChromeOptions()
-
-        if is_container:
-            # Container-specific options - comprehensive for Docker
-            chrome_options.add_argument("--headless=new")  # Use new headless mode
-            chrome_options.add_argument("--window-size=1920,1080")
-            chrome_options.add_argument("--disable-gpu")
-            chrome_options.add_argument("--disable-dev-shm-usage")
-            chrome_options.add_argument("--disable-extensions")
-            chrome_options.add_argument("--disable-plugins")
-            chrome_options.add_argument("--disable-images")
-            chrome_options.add_argument("--disable-default-apps")
-            chrome_options.add_argument("--disable-background-timer-throttling")
-            chrome_options.add_argument("--disable-backgrounding-occluded-windows")
-            chrome_options.add_argument("--disable-renderer-backgrounding")
-            chrome_options.add_argument("--disable-features=TranslateUI")
-            chrome_options.add_argument("--disable-ipc-flooding-protection")
-            chrome_options.add_argument("--disable-web-security")
-            chrome_options.add_argument("--allow-running-insecure-content")
-            chrome_options.add_argument("--remote-debugging-port=0")
-            # Add user agent to avoid bot detection
-            chrome_options.add_argument(
-                "--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36"
-            )
-        else:
-            # Local/desktop options
-            chrome_options.add_argument("--start-maximized")
-
-        # Common options for both environments
-        chrome_options.add_argument("--no-sandbox")
-        chrome_options.add_argument("--disable-blink-features=AutomationControlled")
-        chrome_options.add_experimental_option("excludeSwitches", ["enable-automation"])
-        chrome_options.add_experimental_option("useAutomationExtension", False)
-
-        # Set Chrome download preferences
-        prefs = {
+        options = ChromeOptions()
+        options.add_argument("--start-maximized")
+        options.add_experimental_option("prefs", {
             "download.default_directory": download_dir,
             "download.prompt_for_download": False,
             "download.directory_upgrade": True,
             "safebrowsing.enabled": True,
-        }
-        chrome_options.add_experimental_option("prefs", prefs)
+        })
 
-        self.driver = webdriver.Chrome(options=chrome_options)
-
-        # Execute script to remove webdriver property
-        self.driver.execute_script(
-            "Object.defineProperty(navigator, 'webdriver', {get: () => undefined})"
+        self.driver = webdriver.Chrome(
+            service=Service(ChromeDriverManager().install()),
+            options=options,
         )
-
-        # Only maximize window if not in headless mode
-        if not is_container:
-            self.driver.maximize_window()
-        else:
-            self.driver.set_window_size(1920, 1080)
-
-        # Increase timeout for container environments
-        timeout = 30 if is_container else 10
-        self.wait = WebDriverWait(self.driver, timeout)
+        self.wait = WebDriverWait(self.driver, 10)
 
     def handle_cookies(self):
         """Handle cookie consent dialog"""
@@ -272,33 +223,31 @@ class ZSDDataDownloader:
 
             login_button.click()
             print("Login button clicked")
+            print("If a CAPTCHA appears in the browser, please solve it now...")
 
-            print("Login submitted, waiting for redirect...")
-            time.sleep(5)
-
-            # Wait for successful login by checking if we're redirected away from login page
-            for i in range(15):  # Wait up to 15 seconds for headless mode
+            # Wait up to 2 minutes for the user to solve any CAPTCHA and for the redirect
+            for i in range(120):
                 current_url = self.driver.current_url
                 if "prihlasenie" not in current_url:
                     print(f"Login successful, redirected to: {current_url}")
                     break
+                if i > 0 and i % 15 == 0:
+                    print(f"Still waiting for login... ({i}s elapsed, solve CAPTCHA if visible)")
                 time.sleep(1)
             else:
-                current_url = self.driver.current_url
-                if "prihlasenie" in current_url:
-                    print("Warning: Still on login page after 15 seconds")
-                    # Try to check for error messages
-                    try:
-                        error_elements = self.driver.find_elements(
-                            By.XPATH,
-                            "//*[contains(@class, 'error') or contains(@class, 'alert')]",
-                        )
-                        if error_elements:
-                            for elem in error_elements:
-                                if elem.text.strip():
-                                    print(f"Possible error message: {elem.text}")
-                    except Exception:
-                        pass
+                # Check for error messages
+                try:
+                    error_elements = self.driver.find_elements(
+                        By.XPATH,
+                        "//*[contains(@class, 'error') or contains(@class, 'alert') or contains(@class, 'p-message')]",
+                    )
+                    for elem in error_elements:
+                        if elem.text.strip():
+                            print(f"Error message on page: {elem.text}")
+                except Exception:
+                    pass
+                self._save_debug_artifacts()
+                print("Warning: Still on login page after 2 minutes")
 
         except TimeoutException as e:
             raise Exception(f"Login form timeout: {e}")
@@ -383,22 +332,58 @@ class ZSDDataDownloader:
             print("No EIC patterns detected, falling back to default")
             return r"24ZZS\w+", []
 
+    def _save_debug_artifacts(self):
+        """Save screenshot and page source for debugging when scraping fails"""
+        try:
+            debug_dir = os.path.abspath("downloads")
+            screenshot_path = os.path.join(debug_dir, "debug_screenshot.png")
+            pagesource_path = os.path.join(debug_dir, "debug_pagesource.html")
+            self.driver.save_screenshot(screenshot_path)
+            with open(pagesource_path, "w", encoding="utf-8") as f:
+                f.write(self.driver.page_source)
+            print(f"Debug artifacts saved: {screenshot_path}, {pagesource_path}")
+        except Exception as e:
+            print(f"Could not save debug artifacts: {e}")
+
     def get_eic_table_rows(self):
         """Get EIC data from table rows on zoznam-odbernych-miest page"""
         print("Looking for EIC data in table...")
         print(f"Current URL: {self.driver.current_url}")
 
-        try:
-            # Wait for table to load
-            time.sleep(3)
+        # Ordered list of XPath selectors to try, from most specific to most generic.
+        # The portal has changed its CSS framework over time; this covers jQuery UI,
+        # PrimeFaces/PrimeNG, and plain HTML tables.
+        row_selectors = [
+            "//tr[contains(@class, 'ui-widget-content')]",       # jQuery UI (original)
+            "//tr[contains(@class, 'p-selectable-row')]",        # PrimeNG selectable rows
+            "//tr[contains(@class, 'p-datatable-row')]",         # PrimeFaces data table
+            "//tr[contains(@class, 'p-row')]",                   # PrimeNG generic row
+            "//tr[contains(@class, 'mat-row')]",                 # Angular Material
+            "//tbody/tr[.//td[string-length(normalize-space())>0]]",  # Any tbody rows with content
+        ]
 
-            # Look for table rows that contain EIC data
-            table_rows = self.driver.find_elements(
-                By.XPATH, "//tr[contains(@class, 'ui-widget-content')]"
-            )
-            print(f"Found {len(table_rows)} table rows")
+        try:
+            # Wait for any table body to appear before probing for rows
+            try:
+                WebDriverWait(self.driver, 10).until(
+                    EC.presence_of_element_located((By.XPATH, "//tbody"))
+                )
+            except TimeoutException:
+                print("No <tbody> found within 10s — page may not have loaded a table yet")
+
+            table_rows = []
+            matched_selector = None
+            for selector in row_selectors:
+                rows = self.driver.find_elements(By.XPATH, selector)
+                if rows:
+                    table_rows = rows
+                    matched_selector = selector
+                    print(f"Found {len(rows)} table rows using selector: {selector}")
+                    break
 
             if not table_rows:
+                print(f"Found 0 table rows")
+                self._save_debug_artifacts()
                 return []
 
             # Auto-detect EIC patterns
@@ -495,23 +480,24 @@ class ZSDDataDownloader:
             current_month_name = match.group(1)
             current_year = int(match.group(2))
 
-            # Map English month names back to numbers for calculation
-            english_to_num = {
-                "January": 1,
-                "February": 2,
-                "March": 3,
-                "April": 4,
-                "May": 5,
-                "June": 6,
-                "July": 7,
+            month_name_to_num = {
+                "January": 1, "Január": 1,
+                "February": 2, "Február": 2,
+                "March": 3, "Marec": 3,
+                "April": 4, "Apríl": 4,
+                "May": 5, "Máj": 5,
+                "June": 6, "Jún": 6,
+                "July": 7, "Júl": 7,
                 "August": 8,
                 "September": 9,
-                "October": 10,
+                "October": 10, "Október": 10,
                 "November": 11,
                 "December": 12,
             }
 
-            current_month = english_to_num.get(current_month_name, 1)
+            current_month = month_name_to_num.get(current_month_name)
+            if current_month is None:
+                raise Exception(f"Unknown month name: '{current_month_name}'")
             print(
                 f"Parsed: Currently on month {current_month}/{current_year}, target: {month}/{year}"
             )
@@ -729,20 +715,10 @@ class ZSDDataDownloader:
         try:
             import glob
 
-            # Use same download directory logic as setup_driver
-            is_container = (
-                os.getenv("DISPLAY") == ":99" or os.getenv("CONTAINER") == "true"
-            )
-            if is_container:
-                download_dir = "/app/downloads"
-            else:
-                download_dir = os.getcwd()
-
+            download_dir = os.path.abspath("downloads")
             print(f"Looking for downloaded files in: {download_dir}")
 
-            # Wait longer for download to complete in container environments
-            wait_time = 5 if is_container else 2
-            time.sleep(wait_time)
+            time.sleep(2)
 
             # Look for the downloaded file (it's usually named export.xls)
             possible_files = [

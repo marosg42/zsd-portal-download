@@ -1,36 +1,18 @@
 # ZSD Data Downloader
 
-Automated Docker-based solution for downloading electricity interval data from the Slovak electricity distributor portal (diportal.sk).
+Downloads electricity interval data from the Slovak electricity distributor portal (diportal.sk).
 
 Not a single line of code was written by a meatbag. This file was lightly edited by a human.
 
-## Features
-
-- **🐳 Docker-ready**: Run anywhere with Docker - no browser installation needed
-- **🤖 Anti-detection**: Headless Chrome stealth mode
-- **⚡ Fully automated**: Login, EIC selection, calendar navigation, and data export
-- **📊 Multi-EIC support**: Automatically processes all available EIC codes
-- **📅 Smart navigation**: Calendar traversal with Slovak month names
-- **🍪 Cookie handling**: Automatic cookie consent rejection
-- **📁 Proper naming**: Downloads as `export-YYYY-MM-EIC.xls`
-
 ## Requirements
 
-**Docker Only** (Recommended):
-
-- Docker
-- Valid credentials for diportal.sk
-- **No browser or Python installation required on host**
-
-*Alternative - Local Development:*
-
-- Python 3.12+ with uv
+- Python 3.12+ with [uv](https://docs.astral.sh/uv/)
 - Chrome browser
 - Valid credentials for diportal.sk
 
-## Quick Start
+## Setup
 
-### 1. Configure Credentials
+### 1. Configure credentials
 
 Create a `.env` file:
 
@@ -39,82 +21,32 @@ PORTAL_USER=your_email@example.com
 PORTAL_PASSWORD=your_password
 ```
 
-### 2. Build & Run
-
-```bash
-# Build the image
-docker compose build
-
-# Download data (creates ./downloads directory)
-YEAR=2025 MONTH=05 docker compose up
-```
-
-### 3. Check Results
-
-```bash
-ls -la downloads/
-# Should show: export-2025-01-<EIC>*.xls files
-```
-
-## Local Development (Alternative)
+### 2. Run
 
 ```bash
 uv run download_data.py YYYY MM
 ```
 
-In this case:
-
-- existing Chrome installation is used and all screens are visible
-- files are downloaded to the current directory.
-
-## Expected Output
-
-The script downloads Excel files for each EIC code in your account:
+Example:
 
 ```bash
-downloads/
-├── export-2025-01-<EIC1>.xls  (369KB)
-├── export-2025-01-<EIC2>.xls  (369KB)
-└── export-2025-02-<EIC1>.xls  (if multiple months)
+uv run download_data.py 2026 04
 ```
 
-Each file contains electricity interval data for the specific EIC and time period.
+Files are saved to `./downloads/` as `export-YYYY-MM-<EIC>.xls`.
 
-## Troubleshooting
+## Notes
 
-### Known Issues
-
-- **"Warning: Still on login page after 15 seconds"**
-
-  - The portal uses anti-bot detection and sometimes it prevents login
-  - **Solution**: Simply run the command again - usually succeeds on 2nd attempt
-
-### Success Indicators
-
-```text
-✅ Login successful, redirected to: https://www.diportal.sk/portal/#/verejne/vitajte
-✅ Found rows with EIC data
-✅ Navigated to correct month
-✅ Successfully downloaded and renamed 'export.xls' to 'export-2025-01-<EIC>.xls'
-✅ Completed downloading data
-```
+- A browser window will open. If a CAPTCHA appears, solve it — the script waits up to 2 minutes.
+- The portal defaults to the current month in its calendar, so navigating far back takes a moment.
 
 ## How It Works
 
-1. **🚀 Launches** headless Chrome in Docker container
-2. **🔐 Authenticates** with diportal.sk using your credentials
-3. **🔍 Discovers** all EIC codes in your account table
-4. **📅 Navigates** calendar to requested month/year
-5. **📥 Downloads** interval data for each EIC
-6. **📝 Renames** files to `export-YYYY-MM-EIC.xls` format
-
-## Technical Details
-
-- **Container**: Python 3.12 + Chrome 139 + ChromeDriver
-- **Anti-detection**: Stealth mode, custom user agents, automation masking
-- **Localization**: Slovak month names (`Január`, `Február`, etc.)
-- **File management**: Automatic download and renaming
-- **Security**: Runs as non-root user in container
+1. Authenticates with diportal.sk using your credentials
+2. Discovers all EIC codes in your account table
+3. Navigates the calendar to the requested month/year
+4. Downloads interval data for each EIC
+5. Renames files to `export-YYYY-MM-EIC.xls`
 
 ## Special thanks to Claude Code 🤖
 

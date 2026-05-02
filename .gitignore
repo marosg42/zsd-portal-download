@@ -9,6 +9,9 @@ wheels/
 # Virtual environments
 .venv
 
+# Downloaded data (contains personal consumption data and account identifiers)
+downloads/
+
 # Environments
 .env
 .venv
